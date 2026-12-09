@@ -73,10 +73,9 @@ flowchart LR
 ## 🗂 Repository layout
 
 ```text
-stacks/
+home-server/
 ├── README.md                  ← you are here
 ├── .gitignore                 ← allow-list: only the stacks below are tracked
-├── export-for-github.sh       ← builds a clean copy of the tracked files
 ├── <stack>/
 │   ├── compose.yaml           ← or docker-compose.yml
 │   ├── .env.example           ← template for secrets (copy to .env)
@@ -176,7 +175,6 @@ Useful commands:
 ```bash
 docker compose -f <stack>/compose.yaml pull && docker compose -f <stack>/compose.yaml up -d   # manual update
 docker logs -f <container>                                                                    # or use Dozzle
-./export-for-github.sh                                                                        # clean copy for GitHub
 ```
 
 ---
