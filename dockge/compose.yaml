@@ -11,9 +11,12 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./data:/app/data
-      - ${STACKS_DIR}:/opt/stacks   # set STACKS_DIR in .env
+      # Stacks are mounted at the SAME path as on the host. Dockge runs
+      # `docker compose` for them, and relative bind mounts (./data) are resolved
+      # by the host's Docker daemon, so the paths must match on both sides.
+      - ${STACKS_DIR}:${STACKS_DIR}   # set STACKS_DIR in .env
     environment:
-      - DOCKGE_STACKS_DIR=/opt/stacks
+      - DOCKGE_STACKS_DIR=${STACKS_DIR}
     networks:
       - proxy
     labels:
