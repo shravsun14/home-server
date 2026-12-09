@@ -1,0 +1,201 @@
+services:
+
+  # ─── PostgreSQL ──────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: matrix-postgres
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: synapse
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - matrix-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d synapse"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    labels:
+      - "traefik.enable=false"
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ─── Synapse (Matrix Homeserver) ─────────────────────────────────────────────
+  synapse:
+    image: ghcr.io/element-hq/synapse:latest
+    container_name: matrix-synapse
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SYNAPSE_SERVER_NAME: ${MATRIX_SERVER_NAME}
+      SYNAPSE_REPORT_STATS: "no"
+    volumes:
+      - ./synapse:/data
+    networks:
+      - matrix-internal
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "com.centurylinklabs.watchtower.enable=false"
+      # HTTP (Cloudflare Tunnel)
+      - "traefik.http.routers.matrix.rule=Host(`matrix.shravsun.com`) || ((Host(`shravsun.com`) || Host(`www.shravsun.com`)) && PathPrefix(`/_matrix`))"
+      - "traefik.http.routers.matrix.entrypoints=web"
+      - "traefik.http.routers.matrix.service=matrix-svc"
+      - "traefik.http.routers.matrix.priority=1000"
+      # HTTPS (local & federation)
+      - "traefik.http.routers.matrix-secure.rule=Host(`matrix.shravsun.com`) || ((Host(`shravsun.com`) || Host(`www.shravsun.com`)) && PathPrefix(`/_matrix`))"
+      - "traefik.http.routers.matrix-secure.entrypoints=websecure"
+      - "traefik.http.routers.matrix-secure.tls.certresolver=cloudflare"
+      - "traefik.http.routers.matrix-secure.service=matrix-svc"
+      - "traefik.http.routers.matrix-secure.priority=1000"
+      - "traefik.http.services.matrix-svc.loadbalancer.server.port=8008"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  # ─── Element Web (Chat UI & Delegation) ───────────────────────────────────────
+  element:
+    image: vectorim/element-web:latest
+    container_name: matrix-element
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./element/config.json:/app/config.json:ro
+      - ./element/well-known:/app/.well-known:ro
+    networks:
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      - "com.centurylinklabs.watchtower.enable=false"
+      # HTTP (Cloudflare Tunnel)
+      - "traefik.http.routers.chat.rule=Host(`chat.shravsun.com`)"
+      - "traefik.http.routers.chat.entrypoints=web"
+      - "traefik.http.routers.chat.service=chat-svc"
+      # HTTPS (local)
+      - "traefik.http.routers.chat-secure.rule=Host(`chat.shravsun.com`)"
+      - "traefik.http.routers.chat-secure.entrypoints=websecure"
+      - "traefik.http.routers.chat-secure.tls.certresolver=cloudflare"
+      - "traefik.http.routers.chat-secure.service=chat-svc"
+      - "traefik.http.services.chat-svc.loadbalancer.server.port=80"
+
+      # ── .well-known delegation for shravsun.com, www.shravsun.com, and matrix.shravsun.com ───────
+      - "traefik.http.routers.matrix-wellknown.rule=(Host(`shravsun.com`) || Host(`www.shravsun.com`) || Host(`matrix.shravsun.com`)) && PathPrefix(`/.well-known/matrix`)"
+      - "traefik.http.routers.matrix-wellknown.entrypoints=web"
+      - "traefik.http.routers.matrix-wellknown.middlewares=matrix-wellknown-cors"
+      - "traefik.http.routers.matrix-wellknown.service=chat-svc"
+      - "traefik.http.routers.matrix-wellknown.priority=1000"
+
+      - "traefik.http.routers.matrix-wellknown-secure.rule=(Host(`shravsun.com`) || Host(`www.shravsun.com`) || Host(`matrix.shravsun.com`)) && PathPrefix(`/.well-known/matrix`)"
+      - "traefik.http.routers.matrix-wellknown-secure.entrypoints=websecure"
+      - "traefik.http.routers.matrix-wellknown-secure.tls.certresolver=cloudflare"
+      - "traefik.http.routers.matrix-wellknown-secure.middlewares=matrix-wellknown-cors"
+      - "traefik.http.routers.matrix-wellknown-secure.service=chat-svc"
+      - "traefik.http.routers.matrix-wellknown-secure.priority=1000"
+
+      - "traefik.http.middlewares.matrix-wellknown-cors.headers.accesscontrolalloworiginlist=*"
+      - "traefik.http.middlewares.matrix-wellknown-cors.headers.customresponseheaders.Content-Type=application/json"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ─── Mautrix-WhatsApp Bridge #1 ───────────────────────────────────────────────
+  mautrix-wa1:
+    image: dock.mau.dev/mautrix/whatsapp:latest
+    container_name: matrix-whatsapp-1
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      synapse:
+        condition: service_started
+    volumes:
+      - ./mautrix-wa1:/data
+    networks:
+      - matrix-internal
+    labels:
+      - "traefik.enable=false"
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  # ─── Mautrix-WhatsApp Bridge #2 ───────────────────────────────────────────────
+  mautrix-wa2:
+    image: dock.mau.dev/mautrix/whatsapp:latest
+    container_name: matrix-whatsapp-2
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      synapse:
+        condition: service_started
+    volumes:
+      - ./mautrix-wa2:/data
+    networks:
+      - matrix-internal
+    labels:
+      - "traefik.enable=false"
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  # ─── Mautrix-WhatsApp Bridge #3 ───────────────────────────────────────────────
+  mautrix-wa3:
+    image: dock.mau.dev/mautrix/whatsapp:latest
+    container_name: matrix-whatsapp-3
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      synapse:
+        condition: service_started
+    volumes:
+      - ./mautrix-wa3:/data
+    networks:
+      - matrix-internal
+    labels:
+      - "traefik.enable=false"
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+networks:
+  proxy:
+    external: true
+  matrix-internal:
+    driver: bridge

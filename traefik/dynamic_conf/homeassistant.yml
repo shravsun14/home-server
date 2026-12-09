@@ -1,0 +1,28 @@
+http:
+  routers:
+    # Plain HTTP router — used by Cloudflare Tunnel
+    homeassistant:
+      rule: "Host(`home.shravsun.com`)"
+      entryPoints:
+        - web
+      service: homeassistant
+      middlewares:
+        - authentik-auth
+
+    # Secure HTTPS router — used for local direct access
+    homeassistant-secure:
+      rule: "Host(`home.shravsun.com`)"
+      entryPoints:
+        - websecure
+      service: homeassistant
+      tls:
+        certResolver: cloudflare
+      middlewares:
+        - authentik-auth
+
+  services:
+    homeassistant:
+      loadBalancer:
+        servers:
+          # HA runs on host network — reach it via the Docker host gateway IP
+          - url: "http://172.17.0.1:8123"

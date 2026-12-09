@@ -1,0 +1,69 @@
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: nextcloud-db
+    restart: unless-stopped
+    volumes:
+      - ./db:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: oc_admin
+      POSTGRES_PASSWORD: ${NEXTCLOUD_DB_PASSWORD}
+    networks:
+      - internal
+  redis:
+    image: redis:alpine
+    container_name: nextcloud-redis
+    restart: unless-stopped
+    networks:
+      - internal
+  app:
+    image: nextcloud:35-apache
+    container_name: nextcloud-app
+    restart: unless-stopped
+    depends_on:
+      - db
+      - redis
+    volumes:
+      - ./app:/var/www/html
+      - ${NEXTCLOUD_DATA_DIR}:/var/www/html/data   # set in .env
+      - ${STORAGE_DIR}:/mnt/Storage   # set in .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: nextcloud
+      POSTGRES_USER: oc_admin
+      POSTGRES_PASSWORD: ${NEXTCLOUD_DB_PASSWORD}
+      REDIS_HOST: redis
+    networks:
+      - internal
+      - proxy
+      - authentik_backend
+    labels:
+      - traefik.enable=true
+      # HTTP entrypoint for Cloudflare Tunnel
+      - traefik.http.routers.nextcloud.rule=Host(`cloud.shravsun.com`)
+      - traefik.http.routers.nextcloud.entrypoints=web
+      # HTTPS entrypoint
+      - traefik.http.routers.nextcloud-secure.rule=Host(`cloud.shravsun.com`)
+      - traefik.http.routers.nextcloud-secure.entrypoints=websecure
+      - traefik.http.routers.nextcloud-secure.tls.certresolver=cloudflare
+      # Nextcloud standard redirects
+      - traefik.http.middlewares.nextcloud-redirect.redirectregex.regex=^https?://([^/]+)/.well-known/(card|cal)dav
+      - traefik.http.middlewares.nextcloud-redirect.redirectregex.replacement=https://$${1}/remote.php/dav/
+      - traefik.http.middlewares.nextcloud-redirect.redirectregex.permanent=true
+      # Apply redirects to both routers
+      - traefik.http.routers.nextcloud.middlewares=nextcloud-redirect
+      - traefik.http.routers.nextcloud-secure.middlewares=nextcloud-redirect
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+networks:
+  internal:
+    driver: bridge
+  proxy:
+    external: true
+  authentik_backend:
+    external: true
+    name: authentik_authentik-backend

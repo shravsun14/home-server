@@ -1,0 +1,82 @@
+# ════════════════════════════════════════════════════════════════════════════
+# home-server repo — ALLOW-LIST
+# Everything at the top level is ignored unless re-included below, so new
+# stacks (or personal projects that live in their own repos) are never
+# uploaded by accident.
+# ════════════════════════════════════════════════════════════════════════════
+/*
+!/.gitignore
+!/README.md
+!/export-for-github.sh
+
+!/adguardhome/
+!/authentik/
+!/cloudflare-ddns/
+!/cloudflared/
+!/dockge/
+!/dozzle/
+!/grafana/
+!/homeassistant/
+!/kasm/
+!/matrix/
+!/minecraft/
+!/nextcloud/
+!/traefik/
+!/uptime-kuma/
+!/vaultwarden/
+!/watchtower/
+
+# ── Secrets & junk, everywhere ──────────────────────────────────────────────
+.env
+!.env.example
+*.log
+*.log.*
+*.bak
+.DS_Store
+._*
+__pycache__/
+*.py[cod]
+.git/
+
+# ── Runtime data / state (bind mounts) per stack ────────────────────────────
+/adguardhome/conf/
+/adguardhome/work/
+
+/authentik/postgres/
+/authentik/redis/
+/authentik/media/
+/authentik/certs/
+/authentik/custom-templates/
+
+/dockge/data/
+
+/grafana/data/
+
+# Home Assistant: keep only the hand-written config, not secrets/state/3rd-party code
+/homeassistant/config/*
+!/homeassistant/config/configuration.yaml
+!/homeassistant/config/automations.yaml
+!/homeassistant/config/scenes.yaml
+!/homeassistant/config/scripts.yaml
+!/homeassistant/config/secrets.yaml.example
+!/homeassistant/config/themes/
+
+/kasm/data/
+/kasm/profiles/
+
+/matrix/postgres/
+/matrix/synapse/
+/matrix/mautrix-wa*/
+
+/minecraft/data/
+
+/nextcloud/app/
+/nextcloud/db/
+
+# ACME certificates contain private keys
+/traefik/certs/*
+!/traefik/certs/.gitkeep
+
+/uptime-kuma/data/
+
+/vaultwarden/data/

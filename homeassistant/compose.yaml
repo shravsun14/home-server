@@ -1,0 +1,28 @@
+networks:
+  proxy:
+    external: true
+
+services:
+  homeassistant:
+    image: homeassistant/home-assistant:stable
+    container_name: homeassistant
+    restart: unless-stopped
+    # host network is required for mDNS/SSDP device discovery (Zigbee, Matter, Chromecast, etc.)
+    network_mode: host
+    privileged: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: ${TZ}
+    volumes:
+      - ./config:/config
+    labels:
+      # Traefik cannot manage host-network containers automatically via Docker provider.
+      # Traffic is routed via the dynamic_conf file rule below instead.
+      - "traefik.enable=false"
+      - "com.centurylinklabs.watchtower.enable=true"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"

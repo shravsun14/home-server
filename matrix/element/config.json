@@ -1,0 +1,49 @@
+{
+  "default_server_config": {
+    "m.homeserver": {
+      "base_url": "https://matrix.shravsun.com",
+      "server_name": "shravsun.com"
+    },
+    "m.identity_server": {
+      "base_url": ""
+    }
+  },
+  "disable_custom_urls": true,
+  "disable_guests": true,
+  "integrations_ui_url": "",
+  "integrations_rest_url": "",
+  "integrations_widgets_urls": [],
+  "bug_report_endpoint_url": "",
+  "uisi_autorageshake_app": "",
+  "default_theme": "dark",
+  "room_directory": {
+    "servers": ["shravsun.com", "matrix.org"]
+  },
+  "show_labs_settings": true,
+  "features": {
+    "feature_spotlight": true,
+    "feature_pinning": true,
+    "feature_jump_to_date": true,
+    "feature_msc3531_hide_messages_pending_moderation": false
+  },
+  "setting_defaults": {
+    "breadcrumbs": true,
+    "Notifications.alwaysShowBadgeCounts": true,
+    "UIFeature.shareQRCode": true,
+    "UIFeature.shareSocial": false,
+    "UIFeature.identityServer": false,
+    "UIFeature.thirdPartyId": false,
+    "UIFeature.registration": false,
+    "UIFeature.passwordReset": false,
+    "UIFeature.deactivate": true,
+    "UIFeature.advancedSettings": true,
+    "UIFeature.roomHistorySettings": true,
+    "UIFeature.TimelineMaxEvents": 300
+  },
+  "map_style_url": "",
+  "element_call": {
+    "url": "",
+    "use_exclusively": false,
+    "participant_limit": 8
+  }
+}

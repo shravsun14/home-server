@@ -1,0 +1,43 @@
+networks:
+  proxy:
+    external: true
+  kasm-internal:
+    driver: bridge
+
+services:
+  kasm:
+    image: lscr.io/linuxserver/kasm:latest
+    container_name: kasm
+    privileged: true
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/London
+    volumes:
+      - ./data:/opt
+      - ./profiles:/profiles
+    networks:
+      - proxy
+      - kasm-internal
+    restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      # HTTP → HTTPS redirect
+      - traefik.http.routers.kasm.rule=Host(`kasm.shravsun.com`)
+      - traefik.http.routers.kasm.entrypoints=web
+      - traefik.http.routers.kasm.middlewares=redirect-to-https
+      - traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https
+      - traefik.http.middlewares.redirect-to-https.redirectscheme.permanent=true
+      # HTTPS router → Kasm's internal HTTPS service
+      - traefik.http.routers.kasm-secure.rule=Host(`kasm.shravsun.com`)
+      - traefik.http.routers.kasm-secure.entrypoints=websecure
+      - traefik.http.routers.kasm-secure.tls.certresolver=cloudflare
+      - traefik.http.routers.kasm-secure.service=kasm
+      - traefik.http.services.kasm.loadbalancer.server.port=443
+      - traefik.http.services.kasm.loadbalancer.server.scheme=https
+      - traefik.http.services.kasm.loadbalancer.serversTransport=kasm-transport@file
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

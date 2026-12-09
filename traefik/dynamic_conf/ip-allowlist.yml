@@ -1,0 +1,14 @@
+http:
+  middlewares:
+    # Applied to the Traefik dashboard to restrict access to trusted networks only.
+    # Cloudflare tunneled services don't need this — it's a defence-in-depth layer
+    # for any direct LAN/VPN access to the dashboard.
+    lan-only:
+      ipAllowList:
+        sourceRange:
+          # RFC1918 private LAN ranges
+          - "192.168.0.0/16"
+          - "10.0.0.0/8"
+          - "172.16.0.0/12"
+          # Tailscale CGNAT range
+          - "100.64.0.0/10"

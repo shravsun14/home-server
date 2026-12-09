@@ -1,0 +1,45 @@
+services:
+  vaultwarden:
+    image: vaultwarden/server:latest
+    container_name: vaultwarden
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+          cpus: "0.5"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    environment:
+      DOMAIN: "https://vault.shravsun.com"
+      WEBSOCKET_ENABLED: "true"
+      SIGNUPS_ALLOWED: "false"
+    networks:
+      - proxy
+    volumes:
+      - ./data:/data
+    labels:
+      - "traefik.enable=true"
+      # Plain HTTP router for Cloudflare Tunnel
+      - "traefik.http.routers.vaultwarden.rule=Host(`vault.shravsun.com`)"
+      - "traefik.http.routers.vaultwarden.entrypoints=web"
+      # Secure HTTPS router for local direct access
+      - "traefik.http.routers.vaultwarden-secure.rule=Host(`vault.shravsun.com`)"
+      - "traefik.http.routers.vaultwarden-secure.entrypoints=websecure"
+      - "traefik.http.routers.vaultwarden-secure.tls.certresolver=cloudflare"
+      - "traefik.http.services.vaultwarden.loadbalancer.server.port=80"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  proxy:
+    external: true

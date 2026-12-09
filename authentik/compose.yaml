@@ -1,0 +1,176 @@
+services:
+  postgresql:
+    image: docker.io/library/postgres:16-alpine
+    container_name: authentik-postgres
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -d $${POSTGRES_DB} -U $${POSTGRES_USER}
+      start_period: 20s
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+    environment:
+      POSTGRES_PASSWORD: ${AUTHENTIK_POSTGRESQL__PASSWORD}
+      POSTGRES_USER: ${AUTHENTIK_POSTGRESQL__USER}
+      POSTGRES_DB: ${AUTHENTIK_POSTGRESQL__NAME}
+    networks:
+      - authentik-backend   # Isolated: NOT on the shared proxy network
+    labels:
+      - "traefik.enable=false"
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  redis:
+    image: docker.io/library/redis:7-alpine
+    container_name: authentik-redis
+    command: --save 60 1 --loglevel warning
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      start_period: 20s
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - ./redis:/data
+    networks:
+      - authentik-backend   # Isolated: NOT on the shared proxy network
+    labels:
+      - "traefik.enable=false"
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  server:
+    image: ghcr.io/goauthentik/server:2026.5.7
+    container_name: authentik-server
+    command: server
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      AUTHENTIK_REDIS__HOST: authentik-redis
+      AUTHENTIK_POSTGRESQL__HOST: authentik-postgres
+      AUTHENTIK_POSTGRESQL__USER: ${AUTHENTIK_POSTGRESQL__USER}
+      AUTHENTIK_POSTGRESQL__NAME: ${AUTHENTIK_POSTGRESQL__NAME}
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${AUTHENTIK_POSTGRESQL__PASSWORD}
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
+    volumes:
+      - ./media:/media
+      - ./custom-templates:/templates
+    networks:
+      - proxy              # Traefik routes inbound traffic here
+      - authentik-backend  # Access to postgres + redis
+    labels:
+      - "traefik.enable=true"
+      # Plain HTTP router for Cloudflare Tunnel
+      - "traefik.http.routers.authentik.rule=Host(`auth.shravsun.com`)"
+      - "traefik.http.routers.authentik.entrypoints=web"
+      # Secure HTTPS router for local direct access
+      - "traefik.http.routers.authentik-secure.rule=Host(`auth.shravsun.com`)"
+      - "traefik.http.routers.authentik-secure.entrypoints=websecure"
+      - "traefik.http.routers.authentik-secure.tls.certresolver=cloudflare"
+      - "traefik.http.services.authentik.loadbalancer.server.port=9000"
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  worker:
+    image: ghcr.io/goauthentik/server:2026.5.7
+    container_name: authentik-worker
+    command: worker
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      AUTHENTIK_REDIS__HOST: authentik-redis
+      AUTHENTIK_POSTGRESQL__HOST: authentik-postgres
+      AUTHENTIK_POSTGRESQL__USER: ${AUTHENTIK_POSTGRESQL__USER}
+      AUTHENTIK_POSTGRESQL__NAME: ${AUTHENTIK_POSTGRESQL__NAME}
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${AUTHENTIK_POSTGRESQL__PASSWORD}
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
+      # AUTHENTIK_BOOTSTRAP_PASSWORD removed: it is only read on the very first
+      # start, and keeping it in the environment needlessly exposes it.
+    # NOTE: user: root and /var/run/docker.sock are intentionally excluded.
+    # Outposts are manually deployed. If you re-enable the Docker integration
+    # provider for auto-outpost deployment, add them back.
+    volumes:
+      - ./media:/media
+      - ./certs:/certs
+      - ./custom-templates:/templates
+    networks:
+      - authentik-backend  # DB/cache access + outbound internet (email/SMTP); NOT on proxy
+    labels:
+      - "traefik.enable=false"
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  ldap:
+    image: ghcr.io/goauthentik/ldap:2026.5.7
+    container_name: authentik-ldap
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    # 3890 is plaintext LDAP (bind passwords in the clear on the LAN). Prefer
+    # LDAPS on 6360 for clients, and drop 3890 once nothing uses it.
+    ports:
+      - "3890:3389"
+      - "6360:6636"
+    environment:
+      AUTHENTIK_HOST: http://authentik-server:9000
+      AUTHENTIK_INSECURE: "false"
+      AUTHENTIK_TOKEN: ${AUTHENTIK_LDAP_TOKEN}
+    networks:
+      - authentik-backend
+    labels:
+      - "traefik.enable=false"
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  proxy:
+    external: true
+  authentik-backend:
+    # Private network for authentik's internal services (postgres, redis, worker, ldap).
+    # Not internal:true so the worker can make outbound internet connections (email/SMTP).
+    # Postgres and Redis have no ports: binding so they're unreachable from proxy network.
+    driver: bridge

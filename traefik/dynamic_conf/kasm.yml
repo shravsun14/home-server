@@ -1,0 +1,4 @@
+http:
+  serversTransports:
+    kasm-transport:
+      insecureSkipVerify: true

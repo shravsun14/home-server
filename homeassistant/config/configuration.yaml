@@ -1,0 +1,34 @@
+# Home Assistant Configuration
+# https://www.home-assistant.io/docs/configuration/
+
+# ── Core ─────────────────────────────────────────────────────────────────────
+homeassistant:
+  name: Home
+  # Update to your actual home coordinates for accurate sun/weather automations
+  latitude: !secret latitude
+  longitude: !secret longitude
+  elevation: !secret elevation
+  unit_system: metric
+  currency: GBP
+  country: GB
+  time_zone: Europe/London
+
+# ── HTTP / Reverse Proxy ──────────────────────────────────────────────────────
+# Required when running behind Traefik on the host network.
+# Traefik sends requests from within its Docker bridge network (172.17.0.1).
+http:
+  use_x_forwarded_for: true
+  trusted_proxies:
+    # Docker default bridge gateway (where Traefik egresses from)
+    - 172.17.0.1
+    # Docker proxy network subnet (extra safety net)
+    - 172.16.0.0/12
+
+# ── Frontend ──────────────────────────────────────────────────────────────────
+frontend:
+  themes: !include_dir_merge_named themes
+
+# ── Automations / Scripts / Scenes ───────────────────────────────────────────
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml

@@ -1,0 +1,46 @@
+
+services:
+  adguardhome:
+    image: adguard/adguardhome:latest
+    container_name: adguardhome
+    restart: unless-stopped
+    ports:
+      # Plain DNS (Local network)
+      - "53:53/tcp"
+      - "53:53/udp"
+      # Admin UI is served via Traefik at dns.shravsun.com — no direct port binding needed.
+
+    volumes:
+      - ./work:/opt/adguardhome/work
+      - ./conf:/opt/adguardhome/conf
+
+    networks:
+      - proxy
+
+    labels:
+      - "traefik.enable=true"
+      
+      # Secure HTTPS router for DoH & Web GUI
+      - "traefik.http.routers.adguard-secure.rule=Host(`dns.shravsun.com`)"
+      - "traefik.http.routers.adguard-secure.entrypoints=websecure"
+      - "traefik.http.routers.adguard-secure.tls.certresolver=cloudflare"
+      - "traefik.http.routers.adguard-secure.service=adguard-svc"
+      
+      # Plain HTTP router that redirects to HTTPS
+      - "traefik.http.routers.adguard-http.rule=Host(`dns.shravsun.com`)"
+      - "traefik.http.routers.adguard-http.entrypoints=web"
+      - "traefik.http.routers.adguard-http.middlewares=adguard-https-redirect"
+      - "traefik.http.middlewares.adguard-https-redirect.redirectscheme.scheme=https"
+      - "traefik.http.middlewares.adguard-https-redirect.redirectscheme.permanent=true"
+
+      # Map Traefik to the AdGuard Home Web UI (Port 80)
+      - "traefik.http.services.adguard-svc.loadbalancer.server.port=80"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  proxy:
+    external: true

@@ -1,0 +1,7 @@
+# Cloudflare Tunnel configuration
+# This config tells cloudflared to skip TLS verification when connecting
+# to the Traefik origin (https://traefik:443). Traefik's self-signed cert
+# doesn't match hostname "traefik", causing TLS handshake failures.
+# Since Cloudflare encrypts the tunnel end-to-end, double-TLS is unnecessary.
+originRequest:
+  noTLSVerify: true

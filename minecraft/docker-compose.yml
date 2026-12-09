@@ -1,0 +1,22 @@
+services:
+  minecraft-server:
+    image: itzg/minecraft-server
+    container_name: minecraft
+    environment:
+      EULA: "TRUE"
+      TYPE: "FABRIC"
+      VERSION: "26.2"
+      MEMORY: "3G"
+      # If you need more RAM, you can increase the MEMORY value (e.g. "6G" or "8G").
+      # Since it's an existing world, we tell it where the world data is:
+      LEVEL: "world"
+    ports:
+      - "25565:25565"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

@@ -1,0 +1,57 @@
+networks:
+  proxy:
+    external: true
+
+services:
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    restart: unless-stopped
+    # Removed: user: "0" — was unnecessarily running as root.
+    # IMPORTANT: Before restarting, fix data directory ownership:
+    #   sudo chown -R 472:472 ./data
+    user: "472"
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
+    environment:
+      # Updated to https — needed for correct cookie Secure flag and OAuth callbacks
+      - GF_SERVER_ROOT_URL=https://monitor.shravsun.com
+      - GF_SECURITY_ALLOW_EMBEDDING=false
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+      - GF_AUTH_BASIC_ENABLED=false
+      - GF_AUTH_DISABLE_LOGIN_FORM=true
+      - GF_AUTH_PROXY_ENABLED=true
+      - GF_AUTH_PROXY_HEADER_NAME=X-authentik-email
+      - GF_AUTH_PROXY_HEADER_PROPERTY=email
+      - GF_AUTH_PROXY_AUTO_SIGN_UP=true
+      - GF_AUTH_PROXY_HEADERS=Name:X-authentik-name Email:X-authentik-email Groups:X-authentik-groups
+      - GF_LOG_MODE=console
+    volumes:
+      - ./data:/var/lib/grafana
+    networks:
+      - proxy
+    labels:
+      - "traefik.enable=true"
+      # Plain HTTP router for Cloudflare Tunnel
+      - "traefik.http.routers.grafana.rule=Host(`monitor.shravsun.com`)"
+      - "traefik.http.routers.grafana.entrypoints=web"
+      - "traefik.http.routers.grafana.middlewares=authentik-auth@file"
+      
+      # Secure HTTPS router for local direct access
+      - "traefik.http.routers.grafana-secure.rule=Host(`monitor.shravsun.com`)"
+      - "traefik.http.routers.grafana-secure.entrypoints=websecure"
+      - "traefik.http.routers.grafana-secure.tls.certresolver=cloudflare"
+      - "traefik.http.routers.grafana-secure.middlewares=authentik-auth@file"
+      
+      - "traefik.http.services.grafana.loadbalancer.server.port=3000"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"

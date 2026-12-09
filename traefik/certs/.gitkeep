@@ -1,0 +1,5 @@
+# This directory stores the Let's Encrypt ACME certificates (acme.json).
+# acme.json is created automatically by Traefik on first run.
+# IMPORTANT: acme.json must be chmod 600:
+#   chmod 600 traefik/certs/acme.json
+#   (run after Traefik first creates it)

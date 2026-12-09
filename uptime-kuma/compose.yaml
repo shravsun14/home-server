@@ -1,0 +1,57 @@
+networks:
+  proxy:
+    external: true
+
+services:
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    container_name: uptime-kuma
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./data:/app/data
+    networks:
+      - proxy
+    labels:
+      - "traefik.enable=true"
+
+      # 1. THE SECURE ROUTER (Catch-all priority 10: Locks down EVERYTHING by default)
+      # Plain HTTP router for Cloudflare Tunnel
+      - "traefik.http.routers.uptime-secure.rule=Host(`status.shravsun.com`)"
+      - "traefik.http.routers.uptime-secure.entrypoints=web"
+      - "traefik.http.routers.uptime-secure.middlewares=authentik-auth@file"
+      - "traefik.http.routers.uptime-secure.service=uptime-kuma"
+      - "traefik.http.routers.uptime-secure.priority=10"
+      
+      # Secure HTTPS router for local direct access
+      - "traefik.http.routers.uptime-secure-tls.rule=Host(`status.shravsun.com`)"
+      - "traefik.http.routers.uptime-secure-tls.entrypoints=websecure"
+      - "traefik.http.routers.uptime-secure-tls.tls.certresolver=cloudflare"
+      - "traefik.http.routers.uptime-secure-tls.middlewares=authentik-auth@file"
+      - "traefik.http.routers.uptime-secure-tls.service=uptime-kuma"
+      - "traefik.http.routers.uptime-secure-tls.priority=10"
+
+      # 2. THE PUBLIC WHITELIST (Priority 20: Overrides the lock for status page assets only)
+      # Restricted /api to status-page and badge paths only (was the entire /api prefix).
+      # /socket.io is deliberately NOT public: it is Uptime Kuma's admin channel.
+      # Status pages load their data over REST (/api/status-page).
+      # Plain HTTP router for Cloudflare Tunnel
+      - "traefik.http.routers.uptime-public.rule=Host(`status.shravsun.com`) && (Path(`/`) || PathPrefix(`/status`) || PathPrefix(`/assets`) || PathPrefix(`/api/status-page`) || PathPrefix(`/api/badge`) || PathPrefix(`/upload`) || PathPrefix(`/icon`) || PathPrefix(`/favicon`) || PathPrefix(`/manifest`) || PathPrefix(`/apple-touch-icon`))"
+      - "traefik.http.routers.uptime-public.entrypoints=web"
+      - "traefik.http.routers.uptime-public.service=uptime-kuma"
+      - "traefik.http.routers.uptime-public.priority=20"
+
+      # Secure HTTPS router for local direct access
+      - "traefik.http.routers.uptime-public-tls.rule=Host(`status.shravsun.com`) && (Path(`/`) || PathPrefix(`/status`) || PathPrefix(`/assets`) || PathPrefix(`/api/status-page`) || PathPrefix(`/api/badge`) || PathPrefix(`/upload`) || PathPrefix(`/icon`) || PathPrefix(`/favicon`) || PathPrefix(`/manifest`) || PathPrefix(`/apple-touch-icon`))"
+      - "traefik.http.routers.uptime-public-tls.entrypoints=websecure"
+      - "traefik.http.routers.uptime-public-tls.tls.certresolver=cloudflare"
+      - "traefik.http.routers.uptime-public-tls.service=uptime-kuma"
+      - "traefik.http.routers.uptime-public-tls.priority=20"
+
+      - "traefik.http.services.uptime-kuma.loadbalancer.server.port=3001"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"

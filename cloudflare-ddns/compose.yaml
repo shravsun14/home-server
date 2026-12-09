@@ -1,0 +1,35 @@
+# favonia/cloudflare-ddns replaces the unmaintained oznu/cloudflare-ddns image,
+# whose s6 init could not run with read_only: true (it crash-looped with
+# "unable to mkdir /var/run/s6"). This image is built to run read-only and non-root.
+# CLOUDFLARE_API_KEY in .env must be a scoped API token with Zone:DNS:Edit
+# (the same kind of token the old image used).
+services:
+  cloudflare-ddns:
+    image: favonia/cloudflare-ddns:1
+    container_name: cloudflare-ddns
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - CLOUDFLARE_API_TOKEN=${CLOUDFLARE_API_KEY}
+      - DOMAINS=ip.shravsun.com
+      - PROXIED=false
+      - IP6_PROVIDER=none
+      - UPDATE_CRON=@every 5m
+    networks:
+      - proxy
+    labels:
+      - "traefik.enable=false"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  proxy:
+    external: true
