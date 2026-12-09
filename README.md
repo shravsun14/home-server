@@ -192,4 +192,4 @@ These run on the same server but live in their own repositories:
 
 ## ✍️ Authors
 
-_This entire infrastructure and setup was done solely by myself. AI assisted in anonymising the code and making the code clearer to read by adding comments._
+_This entire infrastructure and setup was done solely by myself. AI assisted in anonymising the code and making the code clearer to read by adding comments. AI was also used to write this summary file._
