@@ -65,6 +65,7 @@ flowchart LR
 | [`vaultwarden`](vaultwarden/) | `vault.` | Bitwarden login, sign-ups disabled | Password manager (Bitwarden-compatible) |
 | [`matrix`](matrix/) | `matrix.`, `chat.` | Authentik SSO | Synapse homeserver, Element Web, 3× WhatsApp bridges. See [matrix/README.md](matrix/README.md) |
 | [`kasm`](kasm/) | `kasm.` | Kasm login (Authentik OIDC) | Browser-based remote workspaces |
+| [`fileserver`](fileserver/) | – (SMB `:445`, LAN/Tailscale only) | Samba users | Samba file shares (Storage, Public, Photos, backups, per-user homes), macOS-optimised |
 | [`minecraft`](minecraft/) | – (`:25565`) | Game whitelist | Fabric Minecraft server |
 | [`watchtower`](watchtower/) | – | – | Automatic image updates at 03:00 |
 
@@ -186,7 +187,7 @@ These run on the same server but live in their own repositories:
 - **exam-timetable**: exam schedule viewer with notes and a results-day countdown
 - **family-tree**: browser-based family tree editor
 - **text-page**: a minimal writing page with optional private, signed-in notes
-- **homepage**, **portfolio**, **services**, **smartplant**, **fileserver**: personal sites and tools
+- **homepage**, **portfolio**, **services**, **smartplant**: personal sites and tools
 
 ---
 

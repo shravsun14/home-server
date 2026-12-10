@@ -1,0 +1,29 @@
+# Samba file server (LAN / Tailscale only; SMB ports are never routed through Traefik
+# or the Cloudflare Tunnel). Users, share access and host paths come from .env.
+services:
+  samba:
+    build: .
+    container_name: samba
+    restart: unless-stopped
+    ports:
+      - "139:139"
+      - "445:445"
+      - "8445:445"
+    environment:
+      SMB_SERVER_STRING: ${SMB_SERVER_STRING}
+      SMB_ADMIN_USER: ${SMB_ADMIN_USER}
+      SMB_PHOTOS_USERS: ${SMB_PHOTOS_USERS}
+    volumes:
+      - ${STORAGE_DIR}:/Storage
+      - ${BACKUP_DIR}:/Backup
+      # Samba's user/password database. Mapped directly to the private folder so
+      # Samba creates the socket cleanly. Never commit this folder.
+      - ./samba-db:/var/lib/samba/private
+    labels:
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+networks: {}

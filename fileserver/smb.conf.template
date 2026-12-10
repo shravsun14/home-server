@@ -1,0 +1,107 @@
+# Samba config TEMPLATE. entrypoint.sh renders it to /etc/samba/smb.conf at
+# container start, substituting ONLY these variables (set them in .env):
+#   SMB_SERVER_STRING  - name shown to clients
+#   SMB_ADMIN_USER     - main user (owns files as UID 1000, full access)
+#   SMB_PHOTOS_USERS   - comma-separated users allowed on [Photos]
+# Samba's own %S/%U macros are left untouched.
+
+[global]
+    access based share enum = yes
+    workgroup = WORKGROUP
+    server string = ${SMB_SERVER_STRING}
+    server role = standalone server
+    security = user
+    map to guest = Bad User
+    guest account = nobody
+    dns proxy = no
+    log level = 3
+
+    # SMB2+ only. SMB1 (NT1) is insecure (EternalBlue/WannaCry class) and also
+    # made Monterey negotiate down and abort with "URLs not supported", because
+    # Apple AAPL extensions only work over SMB2+. SMB2_10 = macOS 10.9+, Win7+.
+    server min protocol = SMB2_10
+    server max protocol = SMB3
+
+    # NTLMv2-only: secure enough for Monterey, still works without Kerberos/AD.
+    # "ntlm auth = no" was too strict and broke authentication entirely.
+    ntlm auth = ntlmv2-only
+
+    # Unix extensions are an SMB1-only feature; keep them off.
+    unix extensions = no
+
+    # Auto signing: Monterey works best with signing available but not mandatory.
+    server signing = auto
+
+    # Disable short (8.3) filename mangling - fixes NT_STATUS_INVALID_LEVEL
+    # on TRANSACT2_QPATHINFO level 523 queries from Monterey Finder.
+    mangled names = no
+
+    # macOS / Apple Protocol Optimizations (VFS Fruit).
+    # Order of vfs objects is critical: fruit must come before streams_xattr.
+    ea support = yes
+    vfs objects = catia fruit streams_xattr recycle
+    recycle:repository = .Trash
+    recycle:keeptree = yes
+    recycle:versions = yes
+    recycle:touch = yes
+    recycle:directory_mode = 0700
+    recycle:exclude = *.tmp, *.temp, ~*, .DS_Store
+    recycle:exclude_dir = .Trash
+    fruit:aapl = yes
+    fruit:metadata = stream
+    fruit:model = MacPro
+    fruit:veto_appledouble = no
+    fruit:nfs_aces = no
+    fruit:wipe_intentionally_left_blank_rfork = yes
+    fruit:delete_empty_adfiles = yes
+    # fruit:posix_rename is obsoleted in Samba 4.23 - removed to avoid conflicts
+
+    # Disable printer loading to prevent CUPS errors in logs
+    load printers = no
+    printing = bsd
+    printcap name = /dev/null
+    disable spoolss = yes
+
+[Storage]
+    path = /Storage
+    valid users = ${SMB_ADMIN_USER}
+    read only = no
+    guest ok = no
+    browseable = yes
+    force user = ${SMB_ADMIN_USER}
+
+[Public]
+    path = /Storage/Public
+    # Guests can read; only the admin user can write or delete.
+    read only = yes
+    write list = ${SMB_ADMIN_USER}
+    guest ok = yes
+    browseable = yes
+    force user = ${SMB_ADMIN_USER}
+
+[Photos]
+    path = /Backup/Photos
+    valid users = ${SMB_PHOTOS_USERS}
+    read only = no
+    guest ok = no
+    browseable = yes
+    force user = ${SMB_ADMIN_USER}
+
+[Software Files]
+    path = /Backup/Software Files
+    valid users = ${SMB_ADMIN_USER}
+    read only = no
+    guest ok = no
+    browseable = yes
+    force user = ${SMB_ADMIN_USER}
+
+[homes]
+    comment = User Personal Folders
+    path = /Storage/%S
+    valid users = %S, ${SMB_ADMIN_USER}
+    read only = no
+    guest ok = no
+    browseable = no
+    force user = ${SMB_ADMIN_USER}
+    # Non-recursive: chown -R on every connect was slow and rewrote the whole tree.
+    root preexec = sh -c 'mkdir -p "/Storage/%S" && chown 1000:1000 "/Storage/%S"'
